@@ -27,10 +27,18 @@ The right-click menu lets you:
 - Turn telemetry lines on or off: paid/free split, spent this session, burn rate per hour, estimated runway, API latency.
 - Set **Visibility** (window transparency, 10% to 100%).
 - Keep the window **always on top**.
+- **Alerts**: get warned when your balance drops to a level you pick (Off, 1, 2, 5, 10 or 20). You can choose a **sound**, a **popup + flashing window** (the icon and number also turn red while it is low), or both. **Test alert** shows you what it looks like. You are alerted once per low-balance spell, and again after a top-up and another drop.
+- **Auto-update** and **Check for updates now**: see [Updates](#updates).
 - **Start with Windows**: launches the app automatically when you sign in. Tick it again to turn it off.
 - Hide the window or **Exit**.
 
 Your choices are saved automatically in `settings.ini`.
+
+## Updates
+
+The version is shown at the top of the right-click menu. With **Auto-update** ticked (the default), the app checks this GitHub repo shortly after it starts and every 6 hours. When there is a newer version it downloads `DSBalance.ps1`, keeps your old one as `DSBalance.ps1.bak`, and restarts itself. Untick Auto-update to only get a notice, then use **Check for updates now** when you want it.
+
+Updates replace `DSBalance.ps1` only, so your key (`api.txt`) and settings stay untouched. Any edits you made to that file are overwritten. If an update misbehaves, rename `DSBalance.ps1.bak` back to `DSBalance.ps1`.
 
 ## Good to know
 

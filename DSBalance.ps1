@@ -2,6 +2,10 @@
 # Run hidden: powershell -WindowStyle Hidden -ExecutionPolicy Bypass -File DSBalance.ps1
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
+# Version line must stay exactly "$appVersion = 'x.y.z'" at line start: the updater reads it from GitHub.
+$appVersion = '1.1.0'
+$updateUrl = 'https://raw.githubusercontent.com/JagerWayne/DeepSeekCheck/main/DSBalance.ps1'
+
 # Key comes from api.txt (DPAPI-encrypted, current Windows user only), else the env var.
 $keyFile = Join-Path $PSScriptRoot 'api.txt'
 $key = $env:DEEPSEEK_API_KEY
@@ -44,19 +48,25 @@ foreach ($k in @($script:show.Keys)) { if ($cfg.ContainsKey($k)) { $script:show[
 $interval = Get-Int 'Interval' 60 15 300; if ($interval -notin 15, 30, 60, 300) { $interval = 60 }
 $opacity = Get-Int 'Opacity' 95 10 100   # percent, minimum 10
 $topmost = (Get-Int 'TopMost' 1 0 1) -eq 1
+$script:alertAt = Get-Int 'AlertAt' 2 0 100000          # alert when balance <= this; 0 = off
+$script:alertSound = (Get-Int 'AlertSound' 1 0 1) -eq 1
+$script:alertVisual = (Get-Int 'AlertVisual' 1 0 1) -eq 1
+$script:autoUpdate = (Get-Int 'AutoUpdate' 1 0 1) -eq 1
+$script:alerted = $false   # already alerted for the current low-balance spell
+$script:low = $false
 
 function Save-Settings {
     $o = @('[settings]')
     foreach ($k in $script:show.Keys) { $o += "$k=$([int]$script:show[$k])" }
-    $o += "Interval=$($timer.Interval / 1000)", "Opacity=$($bar.Value)", "TopMost=$([int]$form.TopMost)", "X=$($form.Left)", "Y=$($form.Top)"
+    $o += "Interval=$($timer.Interval / 1000)", "Opacity=$($bar.Value)", "TopMost=$([int]$form.TopMost)", "AlertAt=$($script:alertAt)", "AlertSound=$([int]$script:alertSound)", "AlertVisual=$([int]$script:alertVisual)", "AutoUpdate=$([int]$script:autoUpdate)", "X=$($form.Left)", "Y=$($form.Top)"
     $o | Set-Content $iniFile -Encoding ascii
 }
 
-function New-TextIcon([string]$text) {
+function New-TextIcon([string]$text, [bool]$low) {
     $bmp = New-Object Drawing.Bitmap 32, 32
     $g = [Drawing.Graphics]::FromImage($bmp)
     $g.TextRenderingHint = 'AntiAliasGridFit'
-    $g.Clear([Drawing.Color]::FromArgb(30, 60, 160))
+    $g.Clear($(if ($low) { [Drawing.Color]::FromArgb(200, 40, 40) } else { [Drawing.Color]::FromArgb(30, 60, 160) }))
     $font = New-Object Drawing.Font 'Segoe UI', ([single]$(if ($text.Length -gt 4) { 12 } else { 15 })), ([Drawing.FontStyle]::Bold), ([Drawing.GraphicsUnit]::Pixel)
     $fmt = New-Object Drawing.StringFormat
     $fmt.Alignment = 'Center'; $fmt.LineAlignment = 'Center'
@@ -98,7 +108,7 @@ function Update-View {
     if (-not $d) { $big.Text = if ($script:err) { 'error' } else { '...' }; $info.Text = [string]$script:err }
     else {
         $big.Text = '{0:0.00} {1}' -f $d.total, $d.currency
-        $big.ForeColor = if ($d.available) { [Drawing.Color]::White } else { [Drawing.Color]::Tomato }
+        $big.ForeColor = if ($d.available -and -not $script:low) { [Drawing.Color]::White } else { [Drawing.Color]::Tomato }
         $lines = @()
         $el = ($script:stamp - $script:base.t).TotalHours
         $rate = if ($el -ge 0.05) { ($script:base.v - $d.total) / $el } else { $null }
@@ -109,6 +119,7 @@ function Update-View {
         if ($script:show.Api) { $lines += 'API {0} ms @ {1:HH:mm:ss}' -f $script:ms, $script:stamp }
         if ($script:err) { $lines += 'last refresh failed' }
         if (-not $d.available) { $lines += 'balance insufficient' }
+        if ($script:low) { $lines += 'LOW CREDIT (alert at {0})' -f $script:alertAt }
         $info.Text = $lines -join "`n"
     }
     $bs = $big.GetPreferredSize([Drawing.Size]::Empty)
@@ -118,6 +129,64 @@ function Update-View {
     $info.Size = $is
     $w = [Math]::Max($bs.Width + 20, $is.Width + 24)
     $form.ClientSize = New-Object Drawing.Size $w, ($(if ($is.Height) { $info.Bottom + 8 } else { $big.Bottom + 6 }))
+}
+
+# --- low-credit alerts: sound and/or popup + window flash, once per low-balance spell ---
+$normalBg = $form.BackColor
+$script:flash = 0
+$flashTimer = New-Object Windows.Forms.Timer
+$flashTimer.Interval = 400
+$flashTimer.add_Tick({
+    $script:flash--
+    $form.BackColor = if ($script:flash -gt 0 -and $script:flash % 2) { [Drawing.Color]::FromArgb(170, 30, 30) } else { $normalBg }
+    if ($script:flash -le 0) { $flashTimer.Stop() }
+})
+function Send-Alert([string]$title, [string]$msg) {
+    if ($script:alertSound) { [Media.SystemSounds]::Exclamation.Play() }
+    if ($script:alertVisual) {
+        $tray.ShowBalloonTip(8000, $title, $msg, 'Warning')
+        if (-not $form.Visible) { $form.Show() }
+        $script:flash = 8; $flashTimer.Start()
+    }
+}
+function Test-Alert {
+    $d = $script:d
+    $script:low = [bool]($script:alertAt -gt 0 -and $d -and $d.total -le $script:alertAt)
+    if ($script:low -and -not $script:alerted) {
+        $script:alerted = $true
+        try { Send-Alert 'DeepSeek credit low' ('Balance {0:0.00} {1} (alert level {2})' -f $d.total, $d.currency, $script:alertAt) } catch {}
+    } elseif (-not $script:low) { $script:alerted = $false }
+}
+
+# --- auto update: pulls DSBalance.ps1 from the GitHub repo, keeps a .bak, restarts ---
+$script:notified = $null
+function Invoke-UpdateCheck([bool]$manual) {
+    try {
+        $raw = (Invoke-WebRequest $updateUrl -UseBasicParsing -TimeoutSec 15).Content
+        if ($raw -is [byte[]]) { $raw = [Text.Encoding]::UTF8.GetString($raw) }
+        if (-not ($raw -match '(?m)^\$appVersion = ''([\d.]+)''')) { throw 'no version found in downloaded script' }
+        $new = [version]$Matches[1]
+        if ($new -le [version]$appVersion) {
+            if ($manual) { $tray.ShowBalloonTip(4000, 'DeepSeekCheck', "You are up to date (v$appVersion).", 'Info') }
+            return
+        }
+        $errs = $null
+        [void][Management.Automation.Language.Parser]::ParseInput($raw, [ref]$null, [ref]$errs)
+        if ($errs) { throw 'downloaded script has syntax errors' }
+        if ($manual) {
+            if ([Windows.Forms.MessageBox]::Show("Update from v$appVersion to v$new and restart?", 'DeepSeekCheck', 'YesNo', 'Question') -ne 'Yes') { return }
+        } elseif (-not $script:autoUpdate) {
+            if ($script:notified -ne $new) { $script:notified = $new; $tray.ShowBalloonTip(6000, 'DeepSeekCheck', "v$new is available. Right-click > Check for updates now.", 'Info') }
+            return
+        }
+        Copy-Item $PSCommandPath "$PSCommandPath.bak" -Force
+        [IO.File]::WriteAllText($PSCommandPath, $raw, (New-Object Text.UTF8Encoding $false))
+        $tray.Visible = $false
+        Start-Process wscript.exe -ArgumentList "`"$PSScriptRoot\run.vbs`""
+        [Windows.Forms.Application]::Exit()
+    } catch {
+        if ($manual) { [Windows.Forms.MessageBox]::Show("Update check failed: $($_.Exception.Message)", 'DeepSeekCheck') | Out-Null }
+    }
 }
 
 # --- tray + data ---
@@ -135,6 +204,7 @@ function Update-Balance {
         if ($null -eq $script:start) { $script:start = $d.total }
         if ($null -eq $script:base -or $d.total -gt $script:d.total) { $script:base = @{ t = $now; v = $d.total } }  # first sample or top-up
         $script:d = $d; $script:stamp = $now; $script:err = $null
+        Test-Alert
         $amt = $d.total
         $label = if ($amt -ge 100) { '{0:0}' -f $amt } elseif ($amt -ge 10) { '{0:0.0}' -f $amt } else { '{0:0.00}' -f $amt }
         $tip = "DeepSeek: $($b.total_balance) $($b.currency)"
@@ -144,7 +214,7 @@ function Update-Balance {
     }
     $script:ms = $sw.ElapsedMilliseconds
     $old = $tray.Icon
-    $tray.Icon = New-TextIcon $label
+    $tray.Icon = New-TextIcon $label $script:low
     if ($old) { $old.Dispose() }
     $tray.Text = $tip.Substring(0, [Math]::Min(63, $tip.Length))
     Update-View
@@ -152,6 +222,8 @@ function Update-Balance {
 
 # --- right-click menu (shared by tray and window) ---
 $menu = New-Object Windows.Forms.ContextMenuStrip
+$ver = $menu.Items.Add("DeepSeekCheck v$appVersion"); $ver.Enabled = $false
+$menu.Items.Add('-') | Out-Null
 $menu.Items.Add('Refresh now', $null, { Update-Balance }) | Out-Null
 $menu.Items.Add('-') | Out-Null
 foreach ($k in @($script:show.Keys)) {
@@ -187,6 +259,35 @@ $auto.add_Click({ param($s, $e)
     else { Remove-ItemProperty $runKey -Name DeepSeekCheck -ErrorAction SilentlyContinue }
 })
 $menu.Items.Add($auto) | Out-Null
+$alerts = New-Object Windows.Forms.ToolStripMenuItem 'Alerts'
+$hdr = New-Object Windows.Forms.ToolStripMenuItem 'Alert when balance is at or below:'; $hdr.Enabled = $false
+$alerts.DropDownItems.Add($hdr) | Out-Null
+foreach ($lv in 0, 1, 2, 5, 10, 20) {
+    $mi = New-Object Windows.Forms.ToolStripMenuItem $(if ($lv) { "$lv" } else { 'Off' })
+    $mi.Tag = $lv; $mi.Checked = ($lv -eq $script:alertAt)
+    $mi.add_Click({ param($s, $e)
+        $script:alertAt = [int]$s.Tag; $script:alerted = $false
+        foreach ($o in $alerts.DropDownItems) { if ($null -ne $o.Tag) { $o.Checked = ($o -eq $s) } }
+        Test-Alert; Update-View; Save-Settings
+    })
+    $alerts.DropDownItems.Add($mi) | Out-Null
+}
+$alerts.DropDownItems.Add('-') | Out-Null
+$snd = New-Object Windows.Forms.ToolStripMenuItem 'Play sound'
+$snd.CheckOnClick = $true; $snd.Checked = $script:alertSound
+$snd.add_Click({ param($s, $e) $script:alertSound = $s.Checked; Save-Settings })
+$vsl = New-Object Windows.Forms.ToolStripMenuItem 'Show popup and flash window'
+$vsl.CheckOnClick = $true; $vsl.Checked = $script:alertVisual
+$vsl.add_Click({ param($s, $e) $script:alertVisual = $s.Checked; Save-Settings })
+$alerts.DropDownItems.Add($snd) | Out-Null
+$alerts.DropDownItems.Add($vsl) | Out-Null
+$alerts.DropDownItems.Add('Test alert', $null, { Send-Alert 'DeepSeek alert test' 'This is how a low-credit alert looks.' }) | Out-Null
+$menu.Items.Add($alerts) | Out-Null
+$upd = New-Object Windows.Forms.ToolStripMenuItem 'Auto-update'
+$upd.CheckOnClick = $true; $upd.Checked = $script:autoUpdate
+$upd.add_Click({ param($s, $e) $script:autoUpdate = $s.Checked; Save-Settings })
+$menu.Items.Add($upd) | Out-Null
+$menu.Items.Add('Check for updates now', $null, { Invoke-UpdateCheck $true }) | Out-Null
 $top = New-Object Windows.Forms.ToolStripMenuItem 'Always on top'
 $top.CheckOnClick = $true; $top.Checked = $topmost
 $top.add_Click({ param($s, $e) $form.TopMost = $s.Checked; Save-Settings })
@@ -200,6 +301,12 @@ $timer = New-Object Windows.Forms.Timer
 $timer.Interval = $interval * 1000
 $timer.add_Tick({ Update-Balance })
 $timer.Start()
+
+# First update check 20 s after start (inside the message loop), then every 6 h.
+$updTimer = New-Object Windows.Forms.Timer
+$updTimer.Interval = 20 * 1000
+$updTimer.add_Tick({ $updTimer.Interval = 6 * 3600 * 1000; Invoke-UpdateCheck $false })
+$updTimer.Start()
 
 Update-Balance
 $wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
