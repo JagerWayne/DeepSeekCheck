@@ -23,6 +23,7 @@ Done. The balance appears in the tray icon and in a floating window (bottom-righ
 
 The right-click menu lets you:
 
+- **Open Web Console**: opens https://platform.deepseek.com/ in your browser.
 - **Refresh now**, or choose how often it refreshes: every 15 s, 30 s, 1 min or 5 min.
 - Turn telemetry lines on or off: paid/free split, spent this session, burn rate per hour, estimated runway, API latency.
 - Set **Visibility** (window transparency, 10% to 100%).

@@ -3,7 +3,7 @@
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 # Version line must stay exactly "$appVersion = 'x.y.z'" at line start: the updater reads it from GitHub.
-$appVersion = '1.1.0'
+$appVersion = '1.2.0'
 $updateUrl = 'https://raw.githubusercontent.com/JagerWayne/DeepSeekCheck/main/DSBalance.ps1'
 
 # Key comes from api.txt (DPAPI-encrypted, current Windows user only), else the env var.
@@ -225,6 +225,7 @@ $menu = New-Object Windows.Forms.ContextMenuStrip
 $ver = $menu.Items.Add("DeepSeekCheck v$appVersion"); $ver.Enabled = $false
 $menu.Items.Add('-') | Out-Null
 $menu.Items.Add('Refresh now', $null, { Update-Balance }) | Out-Null
+$menu.Items.Add('Open Web Console', $null, { Start-Process 'https://platform.deepseek.com/' }) | Out-Null
 $menu.Items.Add('-') | Out-Null
 foreach ($k in @($script:show.Keys)) {
     $mi = New-Object Windows.Forms.ToolStripMenuItem $titles[$k]
