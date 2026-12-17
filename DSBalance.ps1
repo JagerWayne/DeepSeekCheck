@@ -8,7 +8,13 @@ $key = $env:DEEPSEEK_API_KEY
 if (Test-Path $keyFile) {
     try { $key = [Net.NetworkCredential]::new('', (Get-Content $keyFile | ConvertTo-SecureString)).Password } catch { $key = $null }
 }
-if (-not $key) { [Windows.Forms.MessageBox]::Show('Missing or unreadable api.txt - see README.md.'); exit 1 }
+if (-not $key) {
+    # First run (or api.txt unreadable, e.g. copied from another PC): ask once and store it encrypted.
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $key = [Microsoft.VisualBasic.Interaction]::InputBox('Paste your DeepSeek API key (from platform.deepseek.com). It is saved encrypted in api.txt and only your Windows user can read it.', 'DeepSeekCheck setup').Trim()
+    if (-not $key) { exit 1 }
+    ConvertTo-SecureString $key -AsPlainText -Force | ConvertFrom-SecureString | Set-Content $keyFile -Encoding ascii
+}
 
 Add-Type -Namespace Win -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);'
 
@@ -169,6 +175,18 @@ $bar.Minimum = 10; $bar.Maximum = 100; $bar.TickFrequency = 10; $bar.LargeChange
 $bar.add_ValueChanged({ $form.Opacity = $bar.Value / 100; $vis.Text = "Visibility: $($bar.Value)%"; Save-Settings })
 $vis.DropDownItems.Add((New-Object Windows.Forms.ToolStripControlHost $bar)) | Out-Null
 $menu.Items.Add($vis) | Out-Null
+# Start with Windows: per-user Run key (the registry is the source of truth, not settings.ini)
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$runCmd = "wscript.exe `"$PSScriptRoot\run.vbs`""
+$auto = New-Object Windows.Forms.ToolStripMenuItem 'Start with Windows'
+$auto.CheckOnClick = $true
+$auto.Checked = [bool](Get-ItemProperty $runKey -Name DeepSeekCheck -ErrorAction SilentlyContinue)
+if ($auto.Checked) { Set-ItemProperty $runKey -Name DeepSeekCheck -Value $runCmd }   # keeps the path right if the folder moved
+$auto.add_Click({ param($s, $e)
+    if ($s.Checked) { Set-ItemProperty $runKey -Name DeepSeekCheck -Value $runCmd }
+    else { Remove-ItemProperty $runKey -Name DeepSeekCheck -ErrorAction SilentlyContinue }
+})
+$menu.Items.Add($auto) | Out-Null
 $top = New-Object Windows.Forms.ToolStripMenuItem 'Always on top'
 $top.CheckOnClick = $true; $top.Checked = $topmost
 $top.add_Click({ param($s, $e) $form.TopMost = $s.Checked; Save-Settings })
