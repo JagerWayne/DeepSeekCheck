@@ -1,4 +1,4 @@
-# DSPriceCheck
+# DeepSeekCheck
 
 Windows tray icon and draggable floating window showing your DeepSeek API balance, with optional telemetry (paid/free split, spend, burn rate, runway, API latency). Toggle items and the refresh interval (15s / 30s / 1min / 5min) from the right-click menu.
 
