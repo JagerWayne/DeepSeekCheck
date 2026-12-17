@@ -13,6 +13,6 @@ Windows tray icon and draggable floating window showing your DeepSeek API balanc
 
 3. Double-click `run.bat`.
 
-`api.txt` is git-ignored. As a fallback the script also reads the `DEEPSEEK_API_KEY` environment variable.
+Menu choices, window position and transparency are saved to `settings.ini` next to the script. `api.txt` and `settings.ini` are git-ignored. As a fallback the script also reads the `DEEPSEEK_API_KEY` environment variable.
 
 Uses the official `GET https://api.deepseek.com/user/balance` endpoint.

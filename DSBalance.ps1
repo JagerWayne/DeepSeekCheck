@@ -24,6 +24,28 @@ $script:base = $null    # baseline sample for burn rate, reset on top-up
 $script:show = [ordered]@{ Split = $true; Session = $true; Burn = $true; Runway = $true; Api = $false }
 $titles = @{ Split = 'Paid / granted split'; Session = 'Spent this session'; Burn = 'Burn rate (per hour)'; Runway = 'Estimated runway'; Api = 'API latency / last update' }
 
+# --- settings.ini (next to the script; every change is saved) ---
+$iniFile = Join-Path $PSScriptRoot 'settings.ini'
+$cfg = @{}
+if (Test-Path $iniFile) {
+    foreach ($l in Get-Content $iniFile) { if ($l -match '^\s*([^=;\[]+?)\s*=\s*(.*?)\s*$') { $cfg[$Matches[1]] = $Matches[2] } }
+}
+function Get-Int($name, $def, $min, $max) {
+    $v = 0
+    if ([int]::TryParse($cfg[$name], [ref]$v)) { [Math]::Min($max, [Math]::Max($min, $v)) } else { $def }
+}
+foreach ($k in @($script:show.Keys)) { if ($cfg.ContainsKey($k)) { $script:show[$k] = ($cfg[$k] -eq '1') } }
+$interval = Get-Int 'Interval' 60 15 300; if ($interval -notin 15, 30, 60, 300) { $interval = 60 }
+$opacity = Get-Int 'Opacity' 95 10 100   # percent, minimum 10
+$topmost = (Get-Int 'TopMost' 1 0 1) -eq 1
+
+function Save-Settings {
+    $o = @('[settings]')
+    foreach ($k in $script:show.Keys) { $o += "$k=$([int]$script:show[$k])" }
+    $o += "Interval=$($timer.Interval / 1000)", "Opacity=$($bar.Value)", "TopMost=$([int]$form.TopMost)", "X=$($form.Left)", "Y=$($form.Top)"
+    $o | Set-Content $iniFile -Encoding ascii
+}
+
 function New-TextIcon([string]$text) {
     $bmp = New-Object Drawing.Bitmap 32, 32
     $g = [Drawing.Graphics]::FromImage($bmp)
@@ -43,8 +65,8 @@ function New-TextIcon([string]$text) {
 
 # --- floating window ---
 $form = New-Object Windows.Forms.Form
-$form.FormBorderStyle = 'None'; $form.TopMost = $true; $form.ShowInTaskbar = $false
-$form.StartPosition = 'Manual'; $form.BackColor = [Drawing.Color]::FromArgb(24, 26, 32); $form.Opacity = 0.95
+$form.FormBorderStyle = 'None'; $form.TopMost = $topmost; $form.ShowInTaskbar = $false
+$form.StartPosition = 'Manual'; $form.BackColor = [Drawing.Color]::FromArgb(24, 26, 32); $form.Opacity = $opacity / 100
 
 $big = New-Object Windows.Forms.Label
 $big.Font = New-Object Drawing.Font 'Segoe UI', ([single]18), ([Drawing.FontStyle]::Bold)
@@ -58,7 +80,8 @@ foreach ($c in $big, $info) { $c.AutoSize = $false; $form.Controls.Add($c) }
 $script:grab = $null
 $down = { param($s, $e) if ($e.Button -eq 'Left') { $p = [Windows.Forms.Cursor]::Position; $script:grab = New-Object Drawing.Point ($p.X - $form.Left), ($p.Y - $form.Top) } }
 $move = { param($s, $e) if ($e.Button -eq 'Left' -and $script:grab) { $p = [Windows.Forms.Cursor]::Position; $form.Location = New-Object Drawing.Point ($p.X - $script:grab.X), ($p.Y - $script:grab.Y) } }
-foreach ($c in $form, $big, $info) { $c.add_MouseDown($down); $c.add_MouseMove($move) }
+$up = { param($s, $e) if ($script:grab) { $script:grab = $null; Save-Settings } }
+foreach ($c in $form, $big, $info) { $c.add_MouseDown($down); $c.add_MouseMove($move); $c.add_MouseUp($up) }
 
 function Format-Span([double]$h) {
     if ($h -ge 48) { '{0:0.0} days' -f ($h / 24) } elseif ($h -ge 1) { '{0:0.0} h' -f $h } else { '{0:0} min' -f ($h * 60) }
@@ -128,21 +151,27 @@ $menu.Items.Add('-') | Out-Null
 foreach ($k in @($script:show.Keys)) {
     $mi = New-Object Windows.Forms.ToolStripMenuItem $titles[$k]
     $mi.CheckOnClick = $true; $mi.Checked = $script:show[$k]; $mi.Tag = $k
-    $mi.add_Click({ param($s, $e) $script:show[$s.Tag] = $s.Checked; Update-View })
+    $mi.add_Click({ param($s, $e) $script:show[$s.Tag] = $s.Checked; Update-View; Save-Settings })
     $menu.Items.Add($mi) | Out-Null
 }
 $menu.Items.Add('-') | Out-Null
 $every = New-Object Windows.Forms.ToolStripMenuItem 'Refresh every'
 foreach ($sec in 15, 30, 60, 300) {
     $mi = New-Object Windows.Forms.ToolStripMenuItem $(if ($sec -lt 60) { "$sec s" } else { "$($sec / 60) min" })
-    $mi.Tag = $sec; $mi.Checked = ($sec -eq 60)
-    $mi.add_Click({ param($s, $e) $timer.Interval = $s.Tag * 1000; foreach ($o in $every.DropDownItems) { $o.Checked = ($o -eq $s) } })
+    $mi.Tag = $sec; $mi.Checked = ($sec -eq $interval)
+    $mi.add_Click({ param($s, $e) $timer.Interval = $s.Tag * 1000; foreach ($o in $every.DropDownItems) { $o.Checked = ($o -eq $s) }; Save-Settings })
     $every.DropDownItems.Add($mi) | Out-Null
 }
 $menu.Items.Add($every) | Out-Null
+$vis = New-Object Windows.Forms.ToolStripMenuItem "Visibility: $opacity%"
+$bar = New-Object Windows.Forms.TrackBar
+$bar.Minimum = 10; $bar.Maximum = 100; $bar.TickFrequency = 10; $bar.LargeChange = 10; $bar.Width = 160; $bar.Value = $opacity
+$bar.add_ValueChanged({ $form.Opacity = $bar.Value / 100; $vis.Text = "Visibility: $($bar.Value)%"; Save-Settings })
+$vis.DropDownItems.Add((New-Object Windows.Forms.ToolStripControlHost $bar)) | Out-Null
+$menu.Items.Add($vis) | Out-Null
 $top = New-Object Windows.Forms.ToolStripMenuItem 'Always on top'
-$top.CheckOnClick = $true; $top.Checked = $true
-$top.add_Click({ param($s, $e) $form.TopMost = $s.Checked })
+$top.CheckOnClick = $true; $top.Checked = $topmost
+$top.add_Click({ param($s, $e) $form.TopMost = $s.Checked; Save-Settings })
 $menu.Items.Add($top) | Out-Null
 $menu.Items.Add('Hide window (click tray icon to show)', $null, { $form.Hide() }) | Out-Null
 $menu.Items.Add('Exit', $null, { $tray.Visible = $false; [Windows.Forms.Application]::Exit() }) | Out-Null
@@ -150,12 +179,19 @@ foreach ($c in $tray, $form, $big, $info) { $c.ContextMenuStrip = $menu }
 $tray.add_MouseClick({ param($s, $e) if ($e.Button -eq 'Left') { if ($form.Visible) { $form.Hide() } else { $form.Show() } } })
 
 $timer = New-Object Windows.Forms.Timer
-$timer.Interval = 60 * 1000
+$timer.Interval = $interval * 1000
 $timer.add_Tick({ Update-Balance })
 $timer.Start()
 
 Update-Balance
 $wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$form.Location = New-Object Drawing.Point ($wa.Right - $form.Width - 16), ($wa.Bottom - $form.Height - 16)
+$pos = New-Object Drawing.Point ($wa.Right - $form.Width - 16), ($wa.Bottom - $form.Height - 16)
+if ($cfg.ContainsKey('X') -and $cfg.ContainsKey('Y')) {
+    $saved = New-Object Drawing.Point (Get-Int 'X' 0 -100000 100000), (Get-Int 'Y' 0 -100000 100000)
+    # only reuse the saved spot if it is still on a connected screen
+    if ([Windows.Forms.Screen]::AllScreens | Where-Object { $_.WorkingArea.Contains($saved.X + 20, $saved.Y + 20) }) { $pos = $saved }
+}
+$form.Location = $pos
 $form.Show()
+Save-Settings
 [Windows.Forms.Application]::Run()
