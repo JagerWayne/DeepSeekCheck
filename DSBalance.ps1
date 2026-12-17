@@ -4,7 +4,7 @@
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 # Version line must stay exactly "$appVersion = 'x.y.z'" at line start: older versions' updaters read it from GitHub.
-$appVersion = '1.3.0'
+$appVersion = '1.4.0'
 $updateUrl = 'https://raw.githubusercontent.com/JagerWayne/DeepSeekCheck/main/DSBalance.ps1'
 $root = $PSScriptRoot
 $entryPath = $PSCommandPath

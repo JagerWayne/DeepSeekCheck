@@ -129,6 +129,20 @@ $move = { param($s, $e)
 $up = { param($s, $e) if ($script:grab) { $script:grab = $null; Save-Settings } }
 foreach ($c in $form, $big, $arr, $info, $spark, $bars, $strip) { $c.add_MouseDown($down); $c.add_MouseMove($move); $c.add_MouseUp($up) }
 
+# DeepSeek peak hours (UTC, Mon-Fri): 01-04 and 06-10; all else is half price.
+# shortcut: Chinese public holidays (off-peak all day per the price page) are not known here, so they show as peak.
+function Test-PeakAt([DateTime]$u) {
+    $wd = $u.DayOfWeek -ne 'Saturday' -and $u.DayOfWeek -ne 'Sunday'
+    $wd -and (($u.Hour -ge 1 -and $u.Hour -lt 4) -or ($u.Hour -ge 6 -and $u.Hour -lt 10))
+}
+function Get-RateText {
+    $now = [DateTime]::UtcNow; $peak = Test-PeakAt $now
+    $t = $now.Date.AddHours($now.Hour + 1)
+    for ($i = 0; $i -lt 200 -and (Test-PeakAt $t) -eq $peak; $i++) { $t = $t.AddHours(1) }
+    $h = ($t - $now).TotalHours
+    if ($peak) { 'PEAK (off-peak in {0})' -f (Format-Span $h) } else { 'OFF-PEAK -50% (peak in {0})' -f (Format-Span $h) }
+}
+
 function Format-Span([double]$h) {
     if ($h -ge 48) { '{0:0.0} days' -f ($h / 24) } elseif ($h -ge 1) { '{0:0.0} h' -f $h } else { '{0:0} min' -f ($h * 60) }
 }
@@ -156,6 +170,7 @@ function Update-View {
         if ($script:show.Session) { $lines += 'Spent    {0:0.0000}' -f ($script:start - $d.total) }
         if ($script:show.Burn) { $lines += 'Burn     ' + $(if ($null -ne $rate) { '{0:0.0000}/h' -f [Math]::Max($rate, 0.0) } else { 'collecting...' }) }
         if ($script:show.Runway) { $lines += 'Runway   ' + $(if ($rate -gt 0) { '~' + (Format-Span ($d.total / $rate)) } else { 'n/a' }) }
+        if ($script:show.Rate) { $lines += 'Rate     ' + (Get-RateText) }
         if ($script:show.Api) { $lines += 'API {0} ms @ {1:HH:mm:ss}' -f $script:ms, $script:stamp }
         if ($script:err) { $lines += 'last refresh failed' }
         if (-not $d.available) { $lines += 'balance insufficient' }

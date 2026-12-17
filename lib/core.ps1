@@ -30,8 +30,8 @@ $script:dailyV = $null; $script:dailyL = $null
 $script:accent = [Drawing.Color]::FromArgb(30, 60, 160)
 
 # Window telemetry toggles (right-click menu)
-$script:show = [ordered]@{ Split = $true; Session = $true; Burn = $true; Runway = $true; Api = $false; Spark = $true; Bars = $false }
-$titles = @{ Split = 'Paid / granted split'; Session = 'Spent this session'; Burn = 'Burn rate (per hour)'; Runway = 'Estimated runway'; Api = 'API latency / last update'; Spark = 'Balance graph (24 h)'; Bars = 'Daily spend bars (7 days)' }
+$script:show = [ordered]@{ Split = $true; Session = $true; Burn = $true; Runway = $true; Rate = $true; Api = $false; Spark = $true; Bars = $false }
+$titles = @{ Split = 'Paid / granted split'; Session = 'Spent this session'; Burn = 'Burn rate (per hour)'; Runway = 'Estimated runway'; Rate = 'Peak / off-peak rate'; Api = 'API latency / last update'; Spark = 'Balance graph (24 h)'; Bars = 'Daily spend bars (7 days)' }
 
 # Themes (RGB) and status colours
 $themes = [ordered]@{
