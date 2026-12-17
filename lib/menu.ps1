@@ -5,6 +5,7 @@ $ver = $menu.Items.Add("DeepSeekCheck v$appVersion"); $ver.Enabled = $false
 $menu.Items.Add('-') | Out-Null
 $menu.Items.Add('Refresh now', $null, { Update-Balance }) | Out-Null
 $menu.Items.Add('Open Web Console', $null, { Start-Process 'https://platform.deepseek.com/' }) | Out-Null
+$menu.Items.Add('Open GitHub page', $null, { Start-Process 'https://github.com/JagerWayne/DeepSeekCheck' }) | Out-Null
 $menu.Items.Add('-') | Out-Null
 foreach ($k in @($script:show.Keys)) {
     $mi = New-Object Windows.Forms.ToolStripMenuItem $titles[$k]

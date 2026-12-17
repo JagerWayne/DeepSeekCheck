@@ -26,6 +26,7 @@ The window shows your balance with a **status strip** on its left edge (blue = a
 ### Right-click menu
 
 - **Open Web Console**: opens https://platform.deepseek.com/ in your browser.
+- **Open GitHub page**: opens this project's page (README, releases, issues).
 - **Refresh now**, or choose how often it refreshes: every 15 s, 30 s, 1 min or 5 min.
 - Turn lines on or off: paid/free split, spent this session, burn rate per hour, estimated runway, **peak / off-peak icon** (top-right corner: an orange lightning bolt = peak, a teal moon = off-peak, half price; peak is 01:00-04:00 and 06:00-10:00 UTC, Mon-Fri; hover it for the countdown to the next switch), API latency, **balance graph** (last 24 h) and **daily spend bars** (last 7 days).
 - **Visibility**: window transparency, 10% to 100%.
