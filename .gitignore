@@ -1,3 +1,5 @@
 api.txt
 settings.ini
 *.bak
+history.csv
+lib/version.txt
