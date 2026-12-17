@@ -6,10 +6,32 @@ $key = $env:DEEPSEEK_API_KEY
 if (Test-Path $keyFile) {
     try { $key = [Net.NetworkCredential]::new('', (Get-Content $keyFile | ConvertTo-SecureString)).Password } catch { $key = $null }
 }
+function Read-ApiKey {   # setup window: link button to the keys page + key field; returns '' if cancelled
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $f = New-Object Windows.Forms.Form
+    $f.Text = 'DeepSeekCheck setup'; $f.ClientSize = New-Object Drawing.Size 400, 195
+    $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
+    $f.StartPosition = 'CenterScreen'; $f.TopMost = $true; $f.Font = New-Object Drawing.Font 'Segoe UI', ([single]9)
+    $l = New-Object Windows.Forms.Label
+    $l.SetBounds(14, 12, 372, 50)
+    $l.Text = 'No API key found. Create one on the DeepSeek platform, then paste it below. It is saved encrypted in api.txt and only your Windows user can read it.'
+    $b = New-Object Windows.Forms.Button
+    $b.Text = 'Open API keys page'; $b.SetBounds(14, 70, 160, 28)
+    $b.add_Click({ Start-Process 'https://platform.deepseek.com/api_keys' })
+    $t = New-Object Windows.Forms.TextBox
+    $t.SetBounds(14, 110, 372, 24); $t.UseSystemPasswordChar = $true
+    $ok = New-Object Windows.Forms.Button
+    $ok.Text = 'Save'; $ok.SetBounds(226, 152, 78, 28); $ok.DialogResult = 'OK'
+    $no = New-Object Windows.Forms.Button
+    $no.Text = 'Cancel'; $no.SetBounds(308, 152, 78, 28); $no.DialogResult = 'Cancel'
+    $f.AcceptButton = $ok; $f.CancelButton = $no
+    $f.Controls.AddRange(@($l, $b, $t, $ok, $no))
+    $r = $f.ShowDialog(); $v = $t.Text.Trim(); $f.Dispose()
+    if ($r -eq 'OK') { $v } else { '' }
+}
 if (-not $key) {
     # First run (or api.txt unreadable, e.g. copied from another PC): ask once and store it encrypted.
-    Add-Type -AssemblyName Microsoft.VisualBasic
-    $key = [Microsoft.VisualBasic.Interaction]::InputBox('Paste your DeepSeek API key (from platform.deepseek.com). It is saved encrypted in api.txt and only your Windows user can read it.', 'DeepSeekCheck setup').Trim()
+    $key = Read-ApiKey
     if (-not $key) { exit 1 }
     ConvertTo-SecureString $key -AsPlainText -Force | ConvertFrom-SecureString | Set-Content $keyFile -Encoding ascii
 }
