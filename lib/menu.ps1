@@ -108,7 +108,7 @@ $top.add_Click({ param($s, $e) $form.TopMost = $s.Checked; Save-Settings })
 $menu.Items.Add($top) | Out-Null
 $menu.Items.Add('Hide window (click tray icon to show)', $null, { $form.Hide() }) | Out-Null
 $menu.Items.Add('Exit', $null, { $tray.Visible = $false; [Windows.Forms.Application]::Exit() }) | Out-Null
-foreach ($c in $tray, $form, $big, $arr, $info, $spark, $bars, $strip) { $c.ContextMenuStrip = $menu }
+foreach ($c in $tray, $form, $big, $arr, $info, $spark, $bars, $strip, $peakIcon) { $c.ContextMenuStrip = $menu }
 $tray.add_MouseClick({ param($s, $e) if ($e.Button -eq 'Left') { if ($form.Visible) { $form.Hide() } else { $form.Show() } } })
 
 $timer = New-Object Windows.Forms.Timer

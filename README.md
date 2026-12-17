@@ -27,7 +27,7 @@ The window shows your balance with a **status strip** on its left edge (blue = a
 
 - **Open Web Console**: opens https://platform.deepseek.com/ in your browser.
 - **Refresh now**, or choose how often it refreshes: every 15 s, 30 s, 1 min or 5 min.
-- Turn lines on or off: paid/free split, spent this session, burn rate per hour, estimated runway, **peak / off-peak rate** (DeepSeek charges half price off-peak; peak is 01:00-04:00 and 06:00-10:00 UTC, Mon-Fri, and the line counts down to the next switch), API latency, **balance graph** (last 24 h) and **daily spend bars** (last 7 days).
+- Turn lines on or off: paid/free split, spent this session, burn rate per hour, estimated runway, **peak / off-peak icon** (top-right corner: an orange lightning bolt = peak, a teal moon = off-peak, half price; peak is 01:00-04:00 and 06:00-10:00 UTC, Mon-Fri; hover it for the countdown to the next switch), API latency, **balance graph** (last 24 h) and **daily spend bars** (last 7 days).
 - **Visibility**: window transparency, 10% to 100%.
 - **Appearance**: theme (Dark, Light, Blue, Purple, Green), font size, **tray icon style** (a number, or a ring that fills to your balance as a % of the highest you've had), **compact** mode (number only), **fade when the mouse is away**, and **lock position**.
 - **Alerts**: get warned when your balance drops to a level you pick (Off, 1, 2, 5, 10 or 20) with a **sound**, a **popup + flashing window**, or both. **Test alert** shows you what it looks like. You are alerted once per low spell, and again after a top-up and another drop.

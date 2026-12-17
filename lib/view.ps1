@@ -59,7 +59,24 @@ $big.Text = '...'
 $script:fonts = @()
 foreach ($c in $big, $arr, $info) { $c.AutoSize = $false }
 foreach ($c in $spark, $bars) { $dbl.SetValue($c, $true); $c.Visible = $false }
-foreach ($c in $strip, $big, $arr, $info, $spark, $bars) { $form.Controls.Add($c) }
+$peakIcon = New-Object Windows.Forms.Panel    # peak / off-peak badge, top-right; hover for the countdown
+$peakIcon.Size = New-Object Drawing.Size 18, 18; $dbl.SetValue($peakIcon, $true)
+$tip = New-Object Windows.Forms.ToolTip
+foreach ($c in $strip, $big, $arr, $info, $spark, $bars, $peakIcon) { $form.Controls.Add($c) }
+
+$peakIcon.add_Paint({ param($s, $e)
+    $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
+    $col = if ($script:peak) { [Drawing.Color]::FromArgb(255, 150, 40) } else { [Drawing.Color]::FromArgb(40, 170, 160) }
+    $br = New-Object Drawing.SolidBrush $col; $wh = New-Object Drawing.SolidBrush ([Drawing.Color]::White)
+    $g.FillEllipse($br, 0, 0, 17, 17)
+    if ($script:peak) {   # lightning bolt
+        $pts = @(@(10,2.5), @(5,9.5), @(8.3,9.5), @(7,14.5), @(12.5,7.5), @(9.2,7.5)) | % { New-Object Drawing.PointF ([single]$_[0]), ([single]$_[1]) }
+        $g.FillPolygon($wh, [Drawing.PointF[]]$pts)
+    } else {              # crescent moon: white disc with a badge-coloured disc cut out
+        $g.FillEllipse($wh, 4, 3.5, 10, 10); $g.FillEllipse($br, 7, 2, 9, 9)
+    }
+    $br.Dispose(); $wh.Dispose()
+})
 
 $form.add_Paint({ param($s, $e)   # thin themed border following the rounded corners
     $e.Graphics.SmoothingMode = 'AntiAlias'
@@ -127,7 +144,7 @@ $move = { param($s, $e)
     }
 }
 $up = { param($s, $e) if ($script:grab) { $script:grab = $null; Save-Settings } }
-foreach ($c in $form, $big, $arr, $info, $spark, $bars, $strip) { $c.add_MouseDown($down); $c.add_MouseMove($move); $c.add_MouseUp($up) }
+foreach ($c in $form, $big, $arr, $info, $spark, $bars, $strip, $peakIcon) { $c.add_MouseDown($down); $c.add_MouseMove($move); $c.add_MouseUp($up) }
 
 # DeepSeek peak hours (UTC, Mon-Fri): 01-04 and 06-10; all else is half price.
 # shortcut: Chinese public holidays (off-peak all day per the price page) are not known here, so they show as peak.
@@ -154,6 +171,9 @@ function Update-View {
     $script:accent = Get-Rgb $statusRgb[$status]
     $strip.BackColor = $script:accent
     $arr.Text = ''
+    $script:peak = Test-PeakAt ([DateTime]::UtcNow)
+    $peakIcon.Visible = $script:show.Rate
+    $tip.SetToolTip($peakIcon, (Get-RateText))
     if (-not $d) { $big.Text = if ($script:err) { 'error' } else { '...' }; $info.Text = [string]$script:err }
     else {
         $big.Text = '{0:0.00} {1}' -f $d.total, $d.currency
@@ -170,7 +190,6 @@ function Update-View {
         if ($script:show.Session) { $lines += 'Spent    {0:0.0000}' -f ($script:start - $d.total) }
         if ($script:show.Burn) { $lines += 'Burn     ' + $(if ($null -ne $rate) { '{0:0.0000}/h' -f [Math]::Max($rate, 0.0) } else { 'collecting...' }) }
         if ($script:show.Runway) { $lines += 'Runway   ' + $(if ($rate -gt 0) { '~' + (Format-Span ($d.total / $rate)) } else { 'n/a' }) }
-        if ($script:show.Rate) { $lines += 'Rate     ' + (Get-RateText) }
         if ($script:show.Api) { $lines += 'API {0} ms @ {1:HH:mm:ss}' -f $script:ms, $script:stamp }
         if ($script:err) { $lines += 'last refresh failed' }
         if (-not $d.available) { $lines += 'balance insufficient' }
@@ -194,7 +213,9 @@ function Update-View {
     $showSpark = $script:show.Spark -and -not $script:compact -and $script:sparkPts.Count -ge 2
     $showBars = $script:show.Bars -and -not $script:compact
     if ($showBars) { Get-Daily }
-    $w = [Math]::Max([Math]::Max($bs.Width + $as.Width + 28, $is.Width + 32), $(if ($showSpark -or $showBars) { 210 } else { 0 }))
+    $pad = if ($script:show.Rate) { 24 } else { 0 }
+    $w = [Math]::Max([Math]::Max($bs.Width + $as.Width + 28 + $pad, $is.Width + 32), $(if ($showSpark -or $showBars) { 210 } else { 0 }))
+    $peakIcon.Location = New-Object Drawing.Point ($w - 26), 9; $peakIcon.Invalidate()
     $spark.Visible = $showSpark
     if ($showSpark) { $spark.SetBounds(16, $y, $w - 26, 34); $y += 38 }
     $bars.Visible = $showBars
